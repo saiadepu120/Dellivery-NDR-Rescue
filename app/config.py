@@ -23,7 +23,7 @@ class Settings:
         self.tms_base_url = env("TMS_BASE_URL", "https://em6eedf3kv.ap-south-1.awsapprunner.com/")
         self.tms_api_key = env("TMS_API_KEY", "")
         self.db_path = env("DB_PATH", str(ROOT / "ndr.db"))
-        self.console_token = env("CONSOLE_TOKEN", "dev-token" if self.tms_mode == "fake" else "")
+        self.console_token = env("CONSOLE_TOKEN", "")
         self.eval_hooks = env("EVAL_HOOKS", "0") == "1"
         self.poller_enabled = env("POLLER_ENABLED", "1") == "1"
         self.poll_seconds = int(env("POLL_SECONDS", "120"))

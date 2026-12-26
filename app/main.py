@@ -168,8 +168,12 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
 
     # ---------- ops console ----------
     def ops(x_console_token: str = Header("")) -> None:
-        if not settings.console_token:
+        # The offline fake demo can run on localhost without a credential.
+        # Any real TMS deployment must set a private CONSOLE_TOKEN.
+        if not settings.console_token and settings.tms_mode != "fake":
             raise HTTPException(503, "set CONSOLE_TOKEN to use the console")
+        if not settings.console_token and settings.tms_mode == "fake":
+            return
         if not hmac.compare_digest(settings.console_token.encode(), x_console_token.encode()):
             raise HTTPException(401, "wrong console token")
 

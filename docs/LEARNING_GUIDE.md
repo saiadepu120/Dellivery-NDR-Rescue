@@ -69,7 +69,7 @@ Follow `docs/DEPLOY.md`, then rehearse `docs/walkthrough.md` aloud.
 | Symptom | Check |
 |---|---|
 | `ModuleNotFoundError` | Is the virtual environment active? Run from the project folder |
-| Console asks for a token | `CONSOLE_TOKEN` in `.env` (default `dev-token` in fake mode only) |
+| Console asks for a token | Real mode requires private `CONSOLE_TOKEN`; local fake mode can run without one |
 | 401 from TMS | Wrong or missing `TMS_API_KEY` |
 | Polling is slow in real mode | Expected: 2,000 events are 40 pages at under 30 calls a minute |
 | Port in use | Set the `PORT` environment variable |

@@ -65,3 +65,12 @@ def test_eval_hooks_are_off_by_default(tmp_path, monkeypatch):
     with TestClient(create_app(Settings(), Clock(MONDAY))) as c:
         assert c.post("/api/eval/conversations", json={"awb": "x", "tms_api_key": "k"}).status_code == 404
     del app
+
+
+def test_fake_local_console_does_not_need_a_token(tmp_path, monkeypatch):
+    monkeypatch.setenv("TMS_MODE", "fake")
+    monkeypatch.setenv("POLLER_ENABLED", "0")
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "public-fake.db"))
+    monkeypatch.setenv("CONSOLE_TOKEN", "")
+    with TestClient(create_app(Settings(), Clock(MONDAY))) as c:
+        assert c.get("/api/console/metrics").status_code == 200
