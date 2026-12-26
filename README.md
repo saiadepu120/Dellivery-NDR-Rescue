@@ -23,7 +23,7 @@ The conversation flow supports English, Hinglish, Hindi, and Tamil. It validates
 | M2 TMS integration | Retries/backoff, 28-per-minute client limit, pagination, and idempotent writes in `app/tms.py` and `app/writeback.py` |
 | M3 Conversation agent | Reason-based state machine, multilingual replies, structured outcomes, confirmation, reminder, and refusal/abuse handling |
 | M4 Write-back and timeline | TMS actions plus per-shipment event history |
-| M5 Ops console | `/console`: filters, conversation view, takeover, and contacted/resolved/rescued/time metrics |
+| M5 Ops console | `/console`: loads TMS NDRs by API page (20 per page), filters, conversation view, takeover, and contacted/resolved/rescued/time metrics; optional current-page sync |
 | M6 Safety | PII masking, fixed safe replies, and opt-out handling |
 | G1 Evaluation | 300-conversation evaluator and cost-per-rescue metric |
 | G2 Brand configuration | Tone, allowed actions, and languages in `config/brands.json` |

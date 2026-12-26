@@ -28,7 +28,7 @@ tbody tr{cursor:pointer}tbody tr:hover,tr.sel{background:#eaf3ee}
 .tl{color:var(--mute);font-size:12px;border-left:2px solid var(--line);padding-left:8px}
 </style></head><body>
 <header><h1>Dellivery · NDR Rescue</h1>
-<button id="poll">Poll TMS now</button></header>
+<button id="sync">Sync current page</button></header>
 <div id="kpis"></div>
 <main>
 <section class="panel"><div class="filters">
@@ -42,7 +42,7 @@ tbody tr{cursor:pointer}tbody tr:hover,tr.sel{background:#eaf3ee}
 <script>
 const $ = s => document.querySelector(s);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if(text != null) e.textContent = text; if(cls) e.className = cls; return e; };
-let selected = null, lastDetail = '', pollPage = Number(sessionStorage.getItem('pollPage') || '1'), listPage = 1, toastTimer;
+let selected = null, selectedRow = null, lastDetail = '', listPage = 1, toastTimer;
 function showToast(message, kind = 'info'){
   const toast = $('#toast'); toast.textContent = message; toast.className = `show ${kind}`;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { toast.className = ''; }, kind === 'error' ? 7000 : 4500);
@@ -61,9 +61,9 @@ const REASONS = ['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTO
 const nice = s => (s || '').toLowerCase().replaceAll('_',' ');
 function options(sel, label, values){ const s = $(sel), cur = s.value;
   s.replaceChildren(...[['', label], ...values.map(v => [v, nice(v)])].map(([v,t]) => { const o = el('option', t); o.value = v; return o; })); s.value = cur; }
-options('#status','all statuses',['active','needs_human','awaiting_write','resolved','closed','opted_out']);
+options('#status','all statuses',['not_contacted','active','needs_human','awaiting_write','resolved','closed','opted_out']);
 options('#reason','all reasons',REASONS); options('#lang','all languages',['en','hinglish','hi','ta']);
-async function refresh(){
+async function refresh(sync = false){
   const m = await api('metrics');
   const cards = [['Contacted', m.contacted], ['Resolved', m.resolved], ['Rescued', m.rescued], ['Rescued %', m.rescued_pct + '%'],
     ['Needs human', m.needs_human], ['Median to resolve', m.median_minutes_to_resolve == null ? '–' : m.median_minutes_to_resolve + ' min'],
@@ -71,6 +71,7 @@ async function refresh(){
   $('#kpis').replaceChildren(...cards.map(([k,v]) => { const d = el('div', null, 'kpi'); d.append(el('b', v), el('span', k)); return d; }));
   const query = new URLSearchParams(['status','reason','brand','lang','q'].map(k => [k, $('#'+k).value]));
   query.set('page', listPage); query.set('per_page', '20');
+  if(sync) query.set('sync', 'true');
   const d = await api('conversations?' + query);
   listPage = d.page;
   options('#brand','all brands', []); const b = $('#brand'), cur = b.dataset.v || '';
@@ -79,7 +80,7 @@ async function refresh(){
     const tr = el('tr', null, c.id === selected ? 'sel' : '');
     const st = el('td'); st.append(el('span', nice(c.status) + (c.takeover ? ' · human' : ''), 'tag ' + c.status));
     tr.append(el('td', c.awb), el('td', c.customer_name), el('td', c.brand), el('td', nice(c.reason)), st, el('td', nice(c.outcome)));
-    tr.onclick = () => { selected = c.id; lastDetail = ''; refresh(); }; return tr; }));
+    tr.onclick = () => { selected = c.id; selectedRow = c; lastDetail = ''; refresh().catch(e => showToast(e.message, 'error')); }; return tr; }));
   renderPagination(d);
   if(selected) await detail();
 }
@@ -105,7 +106,26 @@ function renderPagination(data){
   nav.append(el('div', `${data.total} conversations · Page ${current} of ${totalPages}`, 'page-summary'));
 }
 async function detail(){
-  const c = await api('conversations/' + selected), snapshot = JSON.stringify(c);
+  if(selectedRow && !selectedRow.conversation_id){
+    const snapshot = JSON.stringify(selectedRow);
+    if(snapshot === lastDetail) return;
+    lastDetail = snapshot;
+    const box = $('#detail');
+    box.replaceChildren(el('b', `${selectedRow.awb} Â· ${selectedRow.customer_name} Â· ${selectedRow.city} Â· ${selectedRow.lang}`));
+    box.append(el('p', `${nice(selectedRow.reason)}. No conversation has been started yet.`));
+    const start = el('button', 'Start conversation', 'primary');
+    start.onclick = async () => {
+      start.disabled = true;
+      try {
+        const result = await api(`ndr/${encodeURIComponent(selectedRow.awb)}/start`, {});
+        selected = result.conversation_id;
+        selectedRow = {...selectedRow, conversation_id: result.conversation_id};
+        lastDetail = ''; await refresh(); showToast('Conversation started.', 'success');
+      } catch(e) { start.disabled = false; showToast(e.message, 'error'); }
+    };
+    box.append(start); return;
+  }
+  const c = await api('conversations/' + (selectedRow?.conversation_id || selected)), snapshot = JSON.stringify(c);
   if(snapshot === lastDetail) return;
   const draft = $('#reply')?.value || ''; lastDetail = snapshot;
   const box = $('#detail');
@@ -124,23 +144,15 @@ async function detail(){
   c.timeline.forEach(t => box.append(el('div', `${t.ts.slice(5,16).replace('T',' ')}  ${nice(t.type)}  ${t.detail || ''}`, 'tl')));
 }
 async function act(path, body){ try{ await api(path, body); lastDetail = ''; await refresh(); showToast('Action completed.', 'success'); }catch(e){ showToast(e.message, 'error'); } }
-$('#poll').onclick = async () => {
-  const button = $('#poll'); button.disabled = true;
+$('#sync').onclick = async () => {
+  const button = $('#sync'); button.disabled = true;
   try {
-    const result = await api(`poll?page=${pollPage}`, {});
-    const completedPage = result.page;
-    pollPage = result.next_page || 1;
-    sessionStorage.setItem('pollPage', String(pollPage));
-    const progress = result.remaining
-      ? `${result.remaining} remain on this page; click again.` : `Next page: ${pollPage}.`;
-    showToast(result.started
-      ? `Poll page ${completedPage}: started ${result.started} new conversation(s). ${progress}`
-      : `Poll page ${completedPage} complete: no new conversations. Next page: ${pollPage}.`, 'success');
-    lastDetail = ''; await refresh();
-  } catch(e) { showToast(`Poll failed: ${e.message}`, 'error'); }
+    await refresh(true);
+    showToast(`Synced TMS page ${listPage}.`, 'success');
+  } catch(e) { showToast(`Sync failed: ${e.message}`, 'error'); }
   finally { button.disabled = false; }
 };
 ['status','reason','lang','q'].forEach(k => $('#'+k).oninput = () => { listPage = 1; refresh().catch(e => showToast(e.message, 'error')); });
 $('#brand').onchange = e => { e.target.dataset.v = e.target.value; listPage = 1; refresh().catch(err => showToast(err.message, 'error')); };
-refresh().catch(()=>{}); setInterval(() => refresh().catch(()=>{}), 4000);
+refresh().catch(e => showToast(e.message, 'error')); setInterval(() => refresh().catch(e => showToast(e.message, 'error')), 4000);
 </script></body></html>

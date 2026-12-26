@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from . import metrics
 from .agent import Agent
+from .brands import load as load_brand_configs
 from .clock import Clock
 from .config import ROOT, Settings
 from .db import DB
@@ -63,7 +64,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
         if not default_key:
             return 0, None, 0
         tenant = tenant_of(default_key)
-        rows, next_page = await tms.ndr_page(default_key, page)
+        rows, next_page, _ = await tms.ndr_page(default_key, page)
         ndr_ids = [n.get("ndr_id") or n.get("id") for n in rows]
         ndr_ids = [ndr_id for ndr_id in ndr_ids if ndr_id]
         if ndr_ids:
@@ -189,26 +190,61 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
 
     @app.get("/api/console/conversations", dependencies=[Depends(ops)])
     async def console_list(status: str = "", reason: str = "", brand: str = "", lang: str = "", q: str = "",
-                           page: int = Query(1, ge=1), per_page: int = Query(20, ge=1, le=100)):
-        where, args = ["1=1"], []
-        for column, value in (("status", status), ("reason", reason), ("brand", brand), ("lang", lang)):
-            if value:
-                where.append(f"{column}=?")
-                args.append(value)
-        if q:
-            where.append("(awb LIKE ? OR customer_name LIKE ?)")
-            args += [f"%{q}%"] * 2
-        where_sql = " AND ".join(where)
-        total = db.one(f"SELECT COUNT(*) AS n FROM conversations WHERE {where_sql}", *args)["n"]
-        pages = max(1, (total + per_page - 1) // per_page)
-        page = min(page, pages)
-        offset = (page - 1) * per_page
-        rows = db.all("SELECT id,awb,brand,reason,lang,city,customer_name,status,outcome,takeover,created_at "
-                      f"FROM conversations WHERE {where_sql} ORDER BY (status='needs_human') DESC, created_at DESC "
-                      "LIMIT ? OFFSET ?", *args, per_page, offset)
-        brands = [r["brand"] for r in db.all("SELECT DISTINCT brand FROM conversations ORDER BY brand")]
-        return {"conversations": rows, "brands": brands, "total": total, "page": page,
-                "per_page": per_page, "pages": pages}
+                           page: int = Query(1, ge=1), per_page: int = Query(20, ge=1, le=100),
+                           sync: bool = False):
+        if not default_key:
+            raise HTTPException(503, "TMS_API_KEY is not configured for this deployment")
+        ndrs, next_page, total = await tms.ndr_page(
+            default_key, page, per_page=per_page, force_refresh=sync)
+        tenant = tenant_of(default_key)
+        ndr_ids = [str(n.get("ndr_id") or n.get("id")) for n in ndrs if n.get("ndr_id") or n.get("id")]
+        existing = {}
+        if ndr_ids:
+            marks = ",".join("?" for _ in ndr_ids)
+            existing = {r["ndr_id"]: r for r in db.all(
+                "SELECT id,ndr_id,brand,reason,lang,city,customer_name,status,outcome,takeover,created_at "
+                f"FROM conversations WHERE tenant=? AND ndr_id IN ({marks})", tenant, *ndr_ids)}
+
+        rows = []
+        page_brands = set()
+        for ndr in ndrs:
+            ndr_id = str(ndr.get("ndr_id") or ndr.get("id") or "")
+            customer = ndr.get("customer") if isinstance(ndr.get("customer"), dict) else {}
+            address = ndr.get("address") if isinstance(ndr.get("address"), dict) else {}
+            conv = existing.get(ndr_id)
+            item = {
+                "id": conv["id"] if conv else f"ndr:{ndr_id}",
+                "conversation_id": conv["id"] if conv else None,
+                "ndr_id": ndr_id,
+                "awb": ndr.get("awb", ""),
+                "brand": (conv["brand"] if conv else ndr.get("brand", "")),
+                "reason": (conv["reason"] if conv else ndr.get("reason_code", "")),
+                "lang": (conv["lang"] if conv else (customer.get("preferred_language") or ndr.get("language") or "en")),
+                "city": (conv["city"] if conv else address.get("city", "")),
+                "customer_name": (conv["customer_name"] if conv else (customer.get("name") or ndr.get("customer_name", ""))),
+                "status": conv["status"] if conv else "not_contacted",
+                "outcome": conv["outcome"] if conv else "",
+                "takeover": conv["takeover"] if conv else 0,
+                "created_at": conv["created_at"] if conv else ndr.get("attempted_at", ""),
+            }
+            if item["brand"]:
+                page_brands.add(item["brand"])
+            if status and item["status"] != status:
+                continue
+            if reason and item["reason"] != reason:
+                continue
+            if brand and item["brand"] != brand:
+                continue
+            if lang and item["lang"] != lang:
+                continue
+            if q and q.casefold() not in (item["awb"] + " " + item["customer_name"]).casefold():
+                continue
+            rows.append(item)
+
+        brands = sorted((set(load_brand_configs()) - {"default"}) | page_brands)
+        pages = max(1, (total + per_page - 1) // per_page) if total is not None else max(page, page + (1 if next_page else 0))
+        return {"conversations": rows, "brands": brands, "total": total or 0, "page": page,
+                "per_page": per_page, "pages": pages, "next_page": next_page}
 
     @app.get("/api/console/metrics", dependencies=[Depends(ops)])
     async def console_metrics():
@@ -218,6 +254,13 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
     async def console_one(conv_id: str):
         must(conv_id)
         return agent.conversation_dump(conv_id)
+
+    @app.post("/api/console/ndr/{awb}/start", dependencies=[Depends(ops)])
+    async def console_start(awb: str):
+        if not default_key:
+            raise HTTPException(503, "TMS_API_KEY is not configured for this deployment")
+        conv, messages = await start_by_awb(awb, default_key)
+        return {"conversation_id": conv["id"], "messages": as_messages(messages)["messages"]}
 
     async def set_takeover(conv_id: str, on: bool) -> dict:
         async with agent.lock(conv_id):

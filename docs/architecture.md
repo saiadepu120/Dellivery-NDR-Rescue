@@ -2,7 +2,7 @@
 
 ```
 TMS ──webhook (hint)──┐
-TMS ──poll (truth)────┴─> main.py ─> agent.py (state machine) ─> replies.py (fixed text) ─> web chat
+TMS ──poll / paged console read──┴─> main.py ─> agent.py (state machine) ─> replies.py (fixed text) ─> web chat
                                        │  nlu.py (rules) ─ llm.py (masked, classify only)
                                        ├─> writeback.py (outbox) ─> tms.py (limit, retry) ─> TMS
                                        └─> db.py (SQLite: chats, timeline, writes, opt-outs) ─> console

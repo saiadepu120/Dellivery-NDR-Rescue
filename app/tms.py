@@ -69,7 +69,7 @@ class TMSClient:
         self.max_attempts, self.backoff = max_attempts, backoff
         self._limits = (limit, background_limit)
         self._limiters: dict[str, RateLimiter] = {}
-        self._ndr_page_cache: dict[tuple[str, int], tuple[float, list[dict], int | None]] = {}
+        self._ndr_page_cache: dict[tuple[str, int, int], tuple[float, list[dict], int | None, int | None]] = {}
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -133,24 +133,27 @@ class TMSClient:
     async def iter_open_ndrs(self, key: str, max_pages: int = 100):
         page = 1
         for _ in range(max_pages):
-            items, next_page = await self.ndr_page(key, page, background=True)
+            items, next_page, _ = await self.ndr_page(key, page, background=True)
             for item in items:
                 yield item
             page = next_page
             if not page:
                 return
 
-    async def ndr_page(self, key: str, page: int = 1, *, background: bool = False) -> tuple[list[dict], int | None]:
-        cache_key = (tenant_of(key), page)
+    async def ndr_page(self, key: str, page: int = 1, *, per_page: int = 50,
+                       background: bool = False, force_refresh: bool = False
+                       ) -> tuple[list[dict], int | None, int | None]:
+        cache_key = (tenant_of(key), page, per_page)
         cached = self._ndr_page_cache.get(cache_key)
         now = time.monotonic()
-        if cached and cached[0] > now:
-            return cached[1], cached[2]
+        if not force_refresh and cached and cached[0] > now:
+            return cached[1], cached[2], cached[3]
         body = await self.request("GET", "/v1/ndr", key, background=background,
-                                  params={"status": "open", "page": page, "per_page": 50},
+                                  params={"status": "open", "page": page, "per_page": per_page},
                                   max_attempts=2, timeout=4.0, retry_backoff=0.2, max_rate_wait=0.1)
-        result = self._items(body), (body.get("next_page") if isinstance(body, dict) else None)
-        self._ndr_page_cache[cache_key] = (time.monotonic() + 5.0, result[0], result[1])
+        result = (self._items(body), body.get("next_page") if isinstance(body, dict) else None,
+                  body.get("total") if isinstance(body, dict) else None)
+        self._ndr_page_cache[cache_key] = (time.monotonic() + 5.0, *result)
         return result
 
     async def ndr_by_awb(self, key: str, awb: str) -> dict | None:
