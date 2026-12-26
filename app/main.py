@@ -227,6 +227,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
 
     @app.post("/api/console/poll", dependencies=[Depends(ops)])
     async def poll_now():
+        if not default_key:
+            raise HTTPException(503, "TMS_API_KEY is not configured for this deployment")
         return {"started": await poll_once()}
 
     # ---------- TMS webhook (a hint only: we re-read the NDR from the TMS) ----------

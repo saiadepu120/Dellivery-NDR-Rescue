@@ -40,8 +40,12 @@ async function api(path, body){
   const r = await fetch('/api/console/' + path, {method: body === undefined ? 'GET' : 'POST',
     headers: {'X-Console-Token': token, 'Content-Type': 'application/json'}, body: body === undefined ? null : JSON.stringify(body)});
   if(r.status === 401){ token = prompt('Console token') || ''; sessionStorage.setItem('ct', token); throw new Error('auth'); }
-  if(!r.ok) throw new Error((await r.json()).detail || r.status);
-  return r.json();
+  const text = await r.text();
+  let data;
+  try { data = text ? JSON.parse(text) : {}; }
+  catch { data = {detail: text || `HTTP ${r.status}`}; }
+  if(!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+  return data;
 }
 const REASONS = ['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTOMER_REFUSED','FUTURE_DELIVERY_REQUESTED'];
 const nice = s => (s || '').toLowerCase().replaceAll('_',' ');
@@ -86,7 +90,15 @@ async function detail(){
   c.timeline.forEach(t => box.append(el('div', `${t.ts.slice(5,16).replace('T',' ')}  ${nice(t.type)}  ${t.detail || ''}`, 'tl')));
 }
 async function act(path, body){ try{ await api(path, body); lastDetail = ''; await refresh(); }catch(e){ alert(e.message); } }
-$('#poll').onclick = () => act('poll', {});
+$('#poll').onclick = async () => {
+  const button = $('#poll'); button.disabled = true;
+  try {
+    const result = await api('poll', {});
+    alert(result.started ? `Poll complete: started ${result.started} new conversation(s).` : 'Poll complete: no new open NDRs were found.');
+    lastDetail = ''; await refresh();
+  } catch(e) { alert(`Poll failed: ${e.message}`); }
+  finally { button.disabled = false; }
+};
 ['status','reason','lang','q'].forEach(k => $('#'+k).oninput = () => refresh());
 $('#brand').onchange = e => { e.target.dataset.v = e.target.value; refresh(); };
 refresh().catch(()=>{}); setInterval(() => refresh().catch(()=>{}), 4000);
