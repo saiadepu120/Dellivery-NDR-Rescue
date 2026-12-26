@@ -17,7 +17,7 @@ from .db import DB
 from .fake_tms import REASONS, FakeState, create_fake_tms
 from .llm import LLM
 from .pii import setup_logging
-from .tms import TMSClient, TMSRejected, TMSUnavailable, tenant_of
+from .tms import TMSClient, TMSRateLimited, TMSRejected, TMSUnavailable, tenant_of
 from .writeback import Outbox
 
 log = logging.getLogger("app")
@@ -59,9 +59,9 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
             raise HTTPException(404, "no NDR for that awb")
         return await agent.start(ndr, key)
 
-    async def poll_page(page: int, limit: int) -> tuple[int, int | None]:
+    async def poll_page(page: int, limit: int) -> tuple[int, int | None, int]:
         if not default_key:
-            return 0, None
+            return 0, None, 0
         tenant = tenant_of(default_key)
         rows, next_page = await tms.ndr_page(default_key, page)
         ndr_ids = [n.get("ndr_id") or n.get("id") for n in rows]
@@ -77,10 +77,12 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
         fresh.sort(key=lambda n: n.get("attempted_at") or "", reverse=True)  # newest first: 30-minute target
         for ndr in fresh[:limit]:
             await agent.start(ndr, default_key)
-        return min(len(fresh), limit), next_page
+        started = min(len(fresh), limit)
+        remaining = max(0, len(fresh) - started)
+        return started, (page if remaining else next_page), remaining
 
     async def poll_once() -> int:
-        started, _ = await poll_page(1, settings.autostart_per_cycle)
+        started, _, _ = await poll_page(1, settings.autostart_per_cycle)
         return started
 
     async def loop(interval: float, job, name: str):
@@ -120,6 +122,13 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
     async def tms_no(_, exc: TMSRejected):
         from fastapi.responses import JSONResponse
         return JSONResponse({"detail": f"TMS rejected the request ({exc.status})"}, status_code=502)
+
+    @app.exception_handler(TMSRateLimited)
+    async def tms_limited(_, exc: TMSRateLimited):
+        from fastapi.responses import JSONResponse
+        delay = max(1, int(exc.retry_after) + 1)
+        return JSONResponse({"detail": f"TMS rate limit reached; retry in {delay} seconds"},
+                            status_code=429, headers={"Retry-After": str(delay)})
 
     # ---------- pages ----------
     @app.get("/")
@@ -236,8 +245,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
     async def poll_now(page: int = Query(1, ge=1)):
         if not default_key:
             raise HTTPException(503, "TMS_API_KEY is not configured for this deployment")
-        started, next_page = await poll_page(page, 50)
-        return {"started": started, "page": page, "next_page": next_page}
+        started, next_page, remaining = await poll_page(page, min(10, settings.autostart_per_cycle))
+        return {"started": started, "page": page, "next_page": next_page, "remaining": remaining}
 
     # ---------- TMS webhook (a hint only: we re-read the NDR from the TMS) ----------
     @app.post("/api/tms/webhook")

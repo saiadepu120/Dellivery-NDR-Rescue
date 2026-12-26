@@ -23,6 +23,14 @@ class TMSRejected(Exception):
         self.status, self.body = status, body
 
 
+class TMSRateLimited(Exception):
+    """The caller must retry after the upstream key's rate-limit window."""
+
+    def __init__(self, retry_after: float) -> None:
+        super().__init__("TMS rate limit reached")
+        self.retry_after = retry_after
+
+
 class RateLimiter:
     """Sliding 60s window. Background work gets a smaller share so live chats never starve."""
 
@@ -31,7 +39,7 @@ class RateLimiter:
         self.calls: deque[float] = deque()
         self.blocked_until = 0.0
 
-    async def acquire(self, background: bool = False) -> None:
+    async def acquire(self, background: bool = False, max_wait: float | None = None) -> None:
         limit = self.background_limit if background else self.limit
         while True:
             now = time.monotonic()
@@ -44,6 +52,8 @@ class RateLimiter:
                 wait = self.blocked_until - now
             else:
                 wait = self.window - (now - self.calls[len(self.calls) - limit])
+            if max_wait is not None and wait > max_wait:
+                raise TMSRateLimited(wait)
             await asyncio.sleep(max(wait, 0.05))
 
 
@@ -70,7 +80,7 @@ class TMSClient:
     async def request(self, method: str, path: str, key: str, *, json=None, params=None,
                       idem_key: str | None = None, background: bool = False,
                       max_attempts: int | None = None, timeout: float | None = None,
-                      retry_backoff: float | None = None) -> dict:
+                      retry_backoff: float | None = None, max_rate_wait: float | None = None) -> dict:
         headers = {"Authorization": f"Bearer {key}"}
         if idem_key:
             headers["Idempotency-Key"] = idem_key  # same key on every retry of this write
@@ -78,7 +88,7 @@ class TMSClient:
         attempts = self.max_attempts if max_attempts is None else max_attempts
         backoff = self.backoff if retry_backoff is None else retry_backoff
         while attempt < attempts:
-            await self.limiter(key).acquire(background)
+            await self.limiter(key).acquire(background, max_rate_wait)
             try:
                 res = await self.http.request(method, path, headers=headers, json=json, params=params,
                                               timeout=timeout)
@@ -91,7 +101,10 @@ class TMSClient:
                         delay = float(res.headers.get("Retry-After", "5"))
                     except ValueError:
                         delay = 5.0
-                    self.limiter(key).blocked_until = time.monotonic() + min(delay, 65)
+                    delay = min(delay, 65)
+                    self.limiter(key).blocked_until = time.monotonic() + delay
+                    if max_rate_wait is not None:
+                        raise TMSRateLimited(delay)
                     continue
                 if res.status_code < 300:
                     try:
@@ -135,9 +148,9 @@ class TMSClient:
             return cached[1], cached[2]
         body = await self.request("GET", "/v1/ndr", key, background=background,
                                   params={"status": "open", "page": page, "per_page": 50},
-                                  max_attempts=2, timeout=4.0, retry_backoff=0.2)
+                                  max_attempts=2, timeout=4.0, retry_backoff=0.2, max_rate_wait=0.1)
         result = self._items(body), (body.get("next_page") if isinstance(body, dict) else None)
-        self._ndr_page_cache[cache_key] = (now + 5.0, result[0], result[1])
+        self._ndr_page_cache[cache_key] = (time.monotonic() + 5.0, result[0], result[1])
         return result
 
     async def ndr_by_awb(self, key: str, awb: str) -> dict | None:

@@ -96,8 +96,10 @@ $('#poll').onclick = async () => {
     const completedPage = result.page;
     pollPage = result.next_page || 1;
     sessionStorage.setItem('pollPage', String(pollPage));
+    const progress = result.remaining
+      ? `${result.remaining} remain on this page; click again.` : `Next page: ${pollPage}.`;
     alert(result.started
-      ? `Poll page ${completedPage} complete: started ${result.started} new conversation(s). Next page: ${pollPage}.`
+      ? `Poll page ${completedPage}: started ${result.started} new conversation(s). ${progress}`
       : `Poll page ${completedPage} complete: no new conversations. Next page: ${pollPage}.`);
     lastDetail = ''; await refresh();
   } catch(e) { alert(`Poll failed: ${e.message}`); }
