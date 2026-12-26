@@ -1,9 +1,8 @@
 """Replays conversations against the agent and scores the outcome by looking at what reached the TMS.
 
-  python -m eval.run_eval                       # the 300 samples
-  python -m eval.run_eval eval/holdout.jsonl    # phrasings the rules were not written from
-  python -m eval.run_eval --chaos               # TMS fails and loses responses
-  python -m eval.run_eval --llm                 # also use the LLM configured in .env
+  python -m eval.run_eval          # the 300 pilot samples
+  python -m eval.run_eval --chaos  # TMS failures and lost responses
+  python -m eval.run_eval --llm    # also use the configured LLM
 """
 import argparse
 import asyncio

@@ -61,7 +61,6 @@ def test_eval_hooks_console_and_chat(tmp_path, monkeypatch):
 
         c.post(f"/api/console/conversations/{cid}/takeover", headers=h)
         assert c.post(f"/api/console/conversations/{cid}/send", headers=h, json={"text": "Hi"}).status_code == 200
-        assert c.post("/api/console/demo", headers=h, json={"reason_code": "COD_NOT_READY"}).status_code == 200
         assert c.get("/console").status_code == 200 and c.get("/chat").status_code == 200
         preview = c.get("/review")
         assert preview.status_code == 200 and "fictional sample data" in preview.text

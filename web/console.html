@@ -23,9 +23,7 @@ tbody tr{cursor:pointer}tbody tr:hover,tr.sel{background:#eaf3ee}
 .tl{color:var(--mute);font-size:12px;border-left:2px solid var(--line);padding-left:8px}
 </style></head><body>
 <header><h1>Dellivery · NDR Rescue</h1>
-<select id="dreason" aria-label="Demo NDR reason"></select>
-<select id="dlang" aria-label="Demo NDR language"><option value="">language: auto</option><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select>
-<button class="primary" id="demo">New demo NDR</button><button id="poll">Poll TMS now</button></header>
+<button id="poll">Poll TMS now</button></header>
 <div id="kpis"></div>
 <main>
 <section class="panel"><div class="filters">
@@ -51,7 +49,6 @@ function options(sel, label, values){ const s = $(sel), cur = s.value;
   s.replaceChildren(...[['', label], ...values.map(v => [v, nice(v)])].map(([v,t]) => { const o = el('option', t); o.value = v; return o; })); s.value = cur; }
 options('#status','all statuses',['active','needs_human','awaiting_write','resolved','closed','opted_out']);
 options('#reason','all reasons',REASONS); options('#lang','all languages',['en','hinglish','hi','ta']);
-REASONS.forEach(r => { const o = el('option', nice(r)); o.value = r; $('#dreason').append(o); });
 async function refresh(){
   const m = await api('metrics');
   const cards = [['Contacted', m.contacted], ['Resolved', m.resolved], ['Rescued', m.rescued], ['Rescued %', m.rescued_pct + '%'],
@@ -89,8 +86,6 @@ async function detail(){
   c.timeline.forEach(t => box.append(el('div', `${t.ts.slice(5,16).replace('T',' ')}  ${nice(t.type)}  ${t.detail || ''}`, 'tl')));
 }
 async function act(path, body){ try{ await api(path, body); lastDetail = ''; await refresh(); }catch(e){ alert(e.message); } }
-$('#demo').onclick = async () => { try{ const r = await api('demo', {reason_code: $('#dreason').value, language: $('#dlang').value || null});
-  selected = r.conversation_id; lastDetail = ''; await refresh(); }catch(e){ alert(e.message); } };
 $('#poll').onclick = () => act('poll', {});
 ['status','reason','lang','q'].forEach(k => $('#'+k).oninput = () => refresh());
 $('#brand').onchange = e => { e.target.dataset.v = e.target.value; refresh(); };

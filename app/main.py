@@ -32,12 +32,6 @@ class TextBody(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
 
 
-class DemoBody(BaseModel):
-    reason_code: str = "CUSTOMER_NOT_REACHABLE"
-    language: str | None = None
-    customer_name: str = Field(default="Demo Customer", max_length=60)
-
-
 def as_messages(texts: list[str]) -> dict:
     return {"messages": [{"text": t} for t in texts]}
 
@@ -236,16 +230,6 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
         if sent is None:
             raise HTTPException(409, "customer has opted out; message not sent")
         return {"ok": True}
-
-    @app.post("/api/console/demo", dependencies=[Depends(ops)])
-    async def demo(body: DemoBody):
-        if not default_key:
-            raise HTTPException(503, "set TMS_API_KEY first")
-        payload = {k: v for k, v in body.model_dump().items() if v}
-        res = await tms.request("POST", "/v1/sandbox/ndr", default_key, json=payload)
-        ndr = res.get("ndr", res)
-        conv, _ = await start_by_awb(ndr["awb"], default_key)
-        return {"conversation_id": conv["id"]}
 
     @app.post("/api/console/poll", dependencies=[Depends(ops)])
     async def poll_now():
