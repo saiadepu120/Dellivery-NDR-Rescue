@@ -58,9 +58,9 @@ What does the desk see?
 ```bash
 python scripts/smoke_test.py
 ```
-It prints a key and the real response formats. **This is the first time the code meets the real TMS**, so
-expect to adjust something. Likely places: `create_tenant`, `_items`, `pincode_ok` in `app/tms.py`, and
-the `demo` route in `app/main.py`. Then set `TMS_MODE=real`, `TMS_API_KEY`, `CONSOLE_TOKEN` in `.env`.
+It uses `TMS_API_KEY` from `.env`, redacts the key and customer fields in terminal output, and checks the real
+response formats. It creates one sandbox NDR and schedules one sandbox re-attempt. Then set `TMS_MODE=real`,
+`TMS_API_KEY`, and a long random `CONSOLE_TOKEN` in `.env`.
 
 ## Step 9. Publish and deploy
 Follow `docs/DEPLOY.md`, then rehearse `docs/walkthrough.md` aloud.

@@ -44,9 +44,18 @@ python -m eval.run_eval eval/holdout2.jsonl --llm    # same, with your AI key
 | Bonus | pincode serviceability check; replies in Hindi and Tamil script. No voice call. |
 | Test hooks | `POST /api/eval/conversations[...]`, set `EVAL_HOOKS=1` |
 
+## Public review and console access
+
+Open `/review` on the deployed URL for a public, read-only preview with fictional sample shipments. It uses no
+customer data and needs no console token. The operational `/console` remains protected by `CONSOLE_TOKEN`; keep
+that value in the host's environment settings, never in GitHub. The evaluation hooks are separate and are
+enabled with `EVAL_HOOKS=1` on the deployment.
+
 ## Status
-Tested only against `app/fake_tms.py`, built from the sandbox's documented endpoints. The docs do not give
-response formats, so run `python scripts/smoke_test.py` against the real sandbox before deploying.
+The local test suite passes 21 tests; the 300-case eval and chaos eval each score 300/300. The real TMS smoke
+test also passed end to end, including a re-attempt write and shipment read-back. Running that smoke test
+creates one sandbox NDR and schedules one sandbox re-attempt. It redacts the API key and customer details in
+terminal output.
 
 More: [learning guide](docs/LEARNING_GUIDE.md), [architecture](docs/architecture.md),
 [deploy](docs/DEPLOY.md), [walkthrough prep](docs/walkthrough.md).

@@ -123,6 +123,12 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
     async def console_page():
         return FileResponse(ROOT / "web" / "console.html")
 
+    @app.get("/review")
+    async def review_page():
+        # Public, read-only UI preview backed only by fictional sample data.
+        # The operational console stays behind CONSOLE_TOKEN.
+        return FileResponse(ROOT / "web" / "review.html")
+
     @app.get("/chat")
     async def chat_page():
         return FileResponse(ROOT / "web" / "chat.html")

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dellivery NDR Rescue — public console preview</title>
+<style>
+:root{--ink:#1c2321;--mute:#66706c;--line:#dfe3e0;--bg:#f5f6f4;--card:#fff;--go:#146c43;--warn:#9a5200}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:16px 20px;background:var(--ink);color:#fff}header h1{font-size:18px;margin:0}header p{margin:4px 0 0;color:#d4ddd8}
+.banner{margin:14px 20px;padding:9px 12px;border:1px solid #b7d2c0;border-radius:8px;background:#eaf3ee;color:#245338}
+#kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;padding:0 20px 14px}
+.kpi,.panel{background:var(--card);border:1px solid var(--line);border-radius:8px}.kpi{padding:9px 12px}.kpi b{display:block;font-size:21px}.kpi span{color:var(--mute);font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;padding:0 20px 20px}@media(max-width:850px){main{grid-template-columns:1fr}}
+.filters{display:flex;gap:8px;padding:10px;flex-wrap:wrap}input,select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.scroll{overflow:auto;max-height:66vh}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-top:1px solid var(--line);white-space:nowrap}tbody tr{cursor:pointer}tbody tr:hover,tr.sel{background:#eaf3ee}
+.tag{padding:2px 8px;border-radius:10px;background:#e5f1e8;color:var(--go);font-size:12px}.needs_human{background:#fff0da;color:var(--warn)}
+#detail{padding:12px;min-height:260px}.m{padding:7px 10px;border-radius:8px;margin:5px 0;background:#f0f1ef;white-space:pre-wrap}.m.customer{background:#dcefe3;margin-left:38px}.tl{color:var(--mute);font-size:12px;border-left:2px solid var(--line);padding:5px 0 5px 9px}h2{font-size:14px;margin:12px 0 5px}
+</style></head><body>
+<header><h1>Dellivery NDR Rescue · Ops console preview</h1><p>Shipment recovery queue, conversations, and timeline</p></header>
+<div class="banner"><b>Public read-only preview.</b> All names, shipments, messages, and outcomes below are fictional sample data. The operational console at <code>/console</code> requires staff authentication.</div>
+<section id="kpis"></section>
+<main><section class="panel"><div class="filters"><select id="status"><option value="">All statuses</option><option>resolved</option><option>needs_human</option><option>active</option></select><select id="reason"><option value="">All reasons</option><option>Customer not reachable</option><option>Address issue</option><option>COD not ready</option></select><input id="q" placeholder="Filter sample AWB"></div><div class="scroll"><table><thead><tr><th>AWB</th><th>Customer</th><th>Brand</th><th>Reason</th><th>Status</th><th>Outcome</th></tr></thead><tbody id="rows"></tbody></table></div></section><section class="panel scroll" id="detail">Select a fictional shipment to view its conversation and timeline.</section></main>
+<script>
+const cases=[
+ {awb:'DEMO-0001',customer:'Customer A',brand:'Sample Brand',reason:'Customer not reachable',status:'resolved',outcome:'reattempt',lang:'English',messages:[['agent','When should we try your delivery again?'],['customer','Tomorrow evening'],['agent','Tomorrow evening. Is that correct?'],['customer','Yes'],['agent','Done. Your re-attempt is booked.']],timeline:[['10:02','NDR received','Customer not reachable'],['10:03','Proposal','Re-attempt: tomorrow evening'],['10:04','Customer confirmed','Yes'],['10:04','TMS write','Re-attempt scheduled'],['10:04','Resolved','Re-attempt']]},
+ {awb:'DEMO-0002',customer:'Customer B',brand:'Sample Brand',reason:'Address issue',status:'needs_human',outcome:'',lang:'Hindi',messages:[['agent','कृपया सही पता और पिनकोड भेजें।'],['customer','PIN code serviceability could not be confirmed.']],timeline:[['10:11','NDR received','Address issue'],['10:12','Pincode check','Check unavailable'],['10:12','Human handoff','Pincode check needs review']]},
+ {awb:'DEMO-0003',customer:'Customer C',brand:'Sample Brand',reason:'COD not ready',status:'resolved',outcome:'prepaid',lang:'Hinglish',messages:[['agent','Aap prepaid payment link chahenge?'],['customer','UPI link bhej do'],['agent','Prepaid option updated. Payment link brand bhejega.']],timeline:[['10:22','NDR received','COD not ready'],['10:23','Proposal','Prepaid switch'],['10:23','Customer confirmed','Yes'],['10:23','TMS write','Payment mode updated'],['10:23','Resolved','Prepaid']]},
+ {awb:'DEMO-0004',customer:'Customer D',brand:'Sample Brand',reason:'Customer refused',status:'active',outcome:'',lang:'Tamil',messages:[['agent','உங்கள் பார்சலைத் திருப்பி அனுப்ப வேண்டுமா?'],['customer','இல்லை, வேண்டாம்']],timeline:[['10:31','NDR received','Customer refused'],['10:32','Conversation','Customer preference being confirmed']]}
+];
+const kpis=[['Contacted','18'],['Resolved','12'],['Rescued','9'],['Rescued %','50%'],['Median to resolve','14 min'],['Needs human','2']];
+document.querySelector('#kpis').style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;padding:0 20px 14px';
+document.querySelector('#kpis').innerHTML=kpis.map(([k,v])=>`<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join('');
+let selected='';
+function refresh(){const status=document.querySelector('#status').value,reason=document.querySelector('#reason').value.toLowerCase(),q=document.querySelector('#q').value.toLowerCase();const visible=cases.filter(c=>(!status||c.status===status)&&(!reason||c.reason.toLowerCase()===reason)&&c.awb.toLowerCase().includes(q));document.querySelector('#rows').innerHTML=visible.map(c=>`<tr class="${c.awb===selected?'sel':''}" data-awb="${c.awb}"><td>${c.awb}</td><td>${c.customer}</td><td>${c.brand}</td><td>${c.reason}</td><td><span class="tag ${c.status}">${c.status.replace('_',' ')}</span></td><td>${c.outcome}</td></tr>`).join('');document.querySelectorAll('#rows tr').forEach(r=>r.onclick=()=>{selected=r.dataset.awb;detail(cases.find(c=>c.awb===selected));refresh()});}
+function detail(c){if(!c)return;document.querySelector('#detail').innerHTML=`<b>${c.awb} · ${c.customer} · ${c.lang}</b><h2>Conversation</h2>${c.messages.map(([who,text])=>`<div class="m ${who}">${who==='agent'?'Agent: ':''}${text}</div>`).join('')}<h2>Timeline</h2>${c.timeline.map(([time,type,info])=>`<div class="tl">${time} · ${type} · ${info}</div>`).join('')}`}
+['status','reason','q'].forEach(id=>document.querySelector('#'+id).addEventListener(id==='q'?'input':'change',refresh));refresh();
+</script></body></html>
