@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | Public repository | [saiadepu120/Dellivery-NDR-Rescue](https://github.com/saiadepu120/Dellivery-NDR-Rescue) |
-| Live application | Add the Vercel Production URL here after deployment |
+| Live application | https://dellivery-ndr-rescue-rouge.vercel.app/ |
 | Customer channel | WhatsApp-style web chat prototype |
 | TMS | Dellivery sandbox API |
 
