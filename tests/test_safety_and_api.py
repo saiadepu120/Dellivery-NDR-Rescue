@@ -21,6 +21,14 @@ def test_log_filter_masks_phone_numbers():
     assert "9876543210" not in record.getMessage()
 
 
+def test_log_filter_preserves_http_status_but_masks_pii():
+    record = logging.LogRecord("x", logging.WARNING, "f", 1,
+                              "TMS GET failed (HTTP 500), phone 9876543210", (), None)
+    PIIFilter().filter(record)
+    assert "HTTP 500" in record.getMessage()
+    assert "9876543210" not in record.getMessage()
+
+
 def make_client(tmp_path, monkeypatch):
     monkeypatch.setenv("TMS_MODE", "fake")
     monkeypatch.setenv("EVAL_HOOKS", "1")

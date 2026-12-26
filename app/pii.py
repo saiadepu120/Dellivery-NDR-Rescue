@@ -25,7 +25,20 @@ def mask_phone(phone: str) -> str:
 
 class PIIFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg, record.args = mask(record.getMessage()), ()
+        message = record.getMessage()
+        # Keep three-digit HTTP status codes useful for operations while the
+        # general numeric rule masks phone numbers, pincodes, and house numbers.
+        statuses: list[str] = []
+
+        def protect_status(match: re.Match) -> str:
+            statuses.append(match.group(1))
+            return "[HTTP_STATUS]"
+
+        message = re.sub(r"\bHTTP (\d{3})\b", protect_status, message)
+        message = mask(message)
+        for status in statuses:
+            message = message.replace("[HTTP_STATUS]", f"HTTP {status}", 1)
+        record.msg, record.args = message, ()
         return True
 
 
