@@ -1,11 +1,11 @@
 # Dellivery NDR Rescue
 
-**Submission summary** · Forward Deployed Engineer pilot
+**Project submission** · Forward Deployed Engineer pilot
 
 | | |
 |---|---|
 | Public repository | [saiadepu120/Dellivery-NDR-Rescue](https://github.com/saiadepu120/Dellivery-NDR-Rescue) |
-| Live application | Pending Vercel deployment |
+| Live application | Add the Vercel Production URL here after deployment |
 | Customer channel | WhatsApp-style web chat prototype |
 | TMS | Dellivery sandbox API |
 
@@ -50,6 +50,6 @@ python run.py
 
 Open `http://localhost:8000/console`. For Vercel setup and test-hook commands, see [docs/DEPLOY.md](docs/DEPLOY.md). Design choices and pilot walkthrough notes are in [docs/architecture.md](docs/architecture.md) and [docs/walkthrough.md](docs/walkthrough.md).
 
-## Deployment note
+## Deployment
 
-The live URL is pending deployment and must be added here after Vercel is live. The Vercel SQLite path in the deployment guide is ephemeral, so this setup is suitable for evaluation but not durable production operations. Real WhatsApp delivery, persistent shared storage, and a durable worker are rollout prerequisites.
+Deploy on Vercel using [docs/DEPLOY.md](docs/DEPLOY.md), then replace the Live application row above with the Production URL before submitting. The evaluation deployment uses ephemeral SQLite storage; durable production operations need persistent shared storage and a durable worker. The customer channel is a WhatsApp-style web chat prototype; real WhatsApp delivery requires a messaging provider and onboarding.
