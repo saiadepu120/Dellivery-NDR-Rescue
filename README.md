@@ -47,10 +47,8 @@ that value in the host's environment settings, never in GitHub. The evaluation h
 enabled with `EVAL_HOOKS=1` on the deployment.
 
 ## Status
-The local test suite passes 23 tests; the 300-case eval and chaos eval each score 300/300. The real TMS smoke
-test also passed end to end, including a re-attempt write and shipment read-back. Running that smoke test
-creates one sandbox NDR and schedules one sandbox re-attempt. It redacts the API key and customer details in
-terminal output.
+The local test suite passes 23 tests; the 300-case eval and chaos eval each score 300/300. The real TMS
+integration was smoke-checked end to end before the standalone smoke script was removed from this submission.
 
 More: [architecture](docs/architecture.md), [deploy](docs/DEPLOY.md),
 [walkthrough prep](docs/walkthrough.md).
