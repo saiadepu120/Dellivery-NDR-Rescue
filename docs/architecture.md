@@ -40,6 +40,7 @@ WhatsApp Business API with approved templates, Postgres, a job queue, per-user d
 encryption and retention for personal data, alerting on pending writes and error rates.
 
 ## Throughput limit to know about
-Each Vercel poll request reads one TMS page (up to 50 NDRs) to stay within the function time limit, then starts
-at most `AUTOSTART_PER_CYCLE` (10) new conversations, newest first. The 30-minute first-contact target has not
-been load tested; full backlogs need a durable paginated worker before production rollout.
+Each Vercel poll request reads one TMS page (up to 50 NDRs) to stay within the function time limit. The console
+advances to `next_page` on each click, so the 2,000-event backlog is processed page by page instead of in one
+timed-out request. The poller starts at most `AUTOSTART_PER_CYCLE` (10) conversations per background cycle.
+The 30-minute first-contact target has not been load tested; full backlogs need a durable worker before rollout.

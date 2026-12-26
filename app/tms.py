@@ -114,13 +114,17 @@ class TMSClient:
     async def iter_open_ndrs(self, key: str, max_pages: int = 100):
         page = 1
         for _ in range(max_pages):
-            body = await self.request("GET", "/v1/ndr", key, background=True,
-                                      params={"status": "open", "page": page, "per_page": 50})
-            for item in self._items(body):
+            items, next_page = await self.ndr_page(key, page, background=True)
+            for item in items:
                 yield item
-            page = body.get("next_page") if isinstance(body, dict) else None
+            page = next_page
             if not page:
                 return
+
+    async def ndr_page(self, key: str, page: int = 1, *, background: bool = False) -> tuple[list[dict], int | None]:
+        body = await self.request("GET", "/v1/ndr", key, background=background,
+                                  params={"status": "open", "page": page, "per_page": 50})
+        return self._items(body), (body.get("next_page") if isinstance(body, dict) else None)
 
     async def ndr_by_awb(self, key: str, awb: str) -> dict | None:
         body = await self.request("GET", "/v1/ndr", key, params={"awb": awb})

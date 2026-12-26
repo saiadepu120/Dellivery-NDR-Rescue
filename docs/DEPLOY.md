@@ -23,7 +23,7 @@ Keep the TMS key private in Vercel; do not put it in GitHub or the README. The e
 
 `POLLER_ENABLED=0` avoids background TMS polling during evaluation. Evaluation requests still read the requested NDR from the TMS. `LLM_PROVIDER` and `LLM_API_KEY` are optional; the rules-based flow works without them.
 
-The console's manual poll reads one TMS page (up to 50 NDRs) per request to avoid a Vercel function timeout, then starts up to `AUTOSTART_PER_CYCLE` new conversations (10 by default). A full 2,000-event backlog needs a durable paginated worker; do not run the entire sweep inside one Vercel request.
+The console's manual poll reads one TMS page (up to 50 NDRs) per request to avoid a Vercel function timeout and advances to the next page each time you click. This lets the console walk the 2,000-event backlog over short requests. Background polling starts up to `AUTOSTART_PER_CYCLE` new conversations (10 by default) per cycle.
 
 ## 3. Deploy
 
