@@ -5,7 +5,7 @@ Create an empty public repository on github.com, then from the project folder:
 ```bash
 git init
 git add .
-git status          # make sure .env and ndr.db are NOT listed
+git status          # confirm .env*, ndr.db and .vercel/ are not listed
 git commit -m "Dellivery NDR rescue pilot"
 git branch -M main
 git remote add origin https://github.com/<you>/dellivery-ndr-rescue.git
