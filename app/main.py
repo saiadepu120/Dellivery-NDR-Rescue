@@ -117,7 +117,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
     # ---------- pages ----------
     @app.get("/")
     async def home():
-        return RedirectResponse("/console")
+        return RedirectResponse("/review")
 
     @app.get("/console")
     async def console_page():

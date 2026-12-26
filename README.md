@@ -8,7 +8,8 @@ address, prepaid, or return), writes the result back to the TMS, and gives the N
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python run.py                      # open http://localhost:8000 (fake local mode needs no token)
+python run.py                      # public preview: http://localhost:8000/review
+                                   # staff console: http://localhost:8000/console
 ```
 
 ## Check it
