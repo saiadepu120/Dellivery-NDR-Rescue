@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NDR Rescue: ops console</title>
+<style>
+:root{--ink:#1c2321;--mute:#66706c;--line:#dfe3e0;--bg:#f5f6f4;--card:#fff;--go:#146c43;--warn:#b45309;--bad:#b42318}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:var(--ink);color:#fff}header h1{font-size:16px;margin:0 auto 0 0}
+button,select,input{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+button{cursor:pointer}button.primary{background:var(--go);border-color:var(--go);color:#fff}
+#kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;padding:12px 16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}.kpi b{display:block;font-size:22px}.kpi span{color:var(--mute);font-size:12px}
+main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;padding:0 16px 16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.filters{display:flex;gap:6px;flex-wrap:wrap;padding:8px}
+.scroll{overflow:auto;max-height:68vh}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 10px;border-top:1px solid var(--line);white-space:nowrap}
+tbody tr{cursor:pointer}tbody tr:hover,tr.sel{background:#eaf3ee}
+.tag{padding:1px 8px;border-radius:10px;background:#eef0ee;font-size:12px}.needs_human{background:#fde8d0;color:var(--warn)}
+.resolved{background:#dcefe3;color:var(--go)}.opted_out,.closed{background:#fbe3e1;color:var(--bad)}
+#detail{padding:12px}.m{padding:6px 10px;border-radius:8px;margin:4px 0;background:#f0f1ef;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.customer{background:#dcefe3;margin-left:40px}.m.human{background:#e4ecfb}h3{margin:14px 0 4px;font-size:13px}
+.tl{color:var(--mute);font-size:12px;border-left:2px solid var(--line);padding-left:8px}
+</style></head><body>
+<header><h1>Dellivery · NDR Rescue</h1>
+<select id="dreason" aria-label="Demo NDR reason"></select>
+<select id="dlang" aria-label="Demo NDR language"><option value="">language: auto</option><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select>
+<button class="primary" id="demo">New demo NDR</button><button id="poll">Poll TMS now</button></header>
+<div id="kpis"></div>
+<main>
+<section class="panel"><div class="filters">
+<select id="status"></select><select id="reason"></select><select id="brand"></select><select id="lang"></select>
+<input id="q" placeholder="AWB or name"></div>
+<div class="scroll"><table><thead><tr><th>AWB</th><th>Customer</th><th>Brand</th><th>Reason</th><th>Status</th><th>Outcome</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section class="panel"><div class="scroll" id="detail">Select a shipment to see its chat and timeline.</div></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if(text != null) e.textContent = text; if(cls) e.className = cls; return e; };
+let token = sessionStorage.getItem('ct') || 'dev-token', selected = null, lastDetail = '';
+async function api(path, body){
+  const r = await fetch('/api/console/' + path, {method: body === undefined ? 'GET' : 'POST',
+    headers: {'X-Console-Token': token, 'Content-Type': 'application/json'}, body: body === undefined ? null : JSON.stringify(body)});
+  if(r.status === 401){ token = prompt('Console token') || ''; sessionStorage.setItem('ct', token); throw new Error('auth'); }
+  if(!r.ok) throw new Error((await r.json()).detail || r.status);
+  return r.json();
+}
+const REASONS = ['CUSTOMER_NOT_REACHABLE','ADDRESS_ISSUE','COD_NOT_READY','CUSTOMER_REFUSED','FUTURE_DELIVERY_REQUESTED'];
+const nice = s => (s || '').toLowerCase().replaceAll('_',' ');
+function options(sel, label, values){ const s = $(sel), cur = s.value;
+  s.replaceChildren(...[['', label], ...values.map(v => [v, nice(v)])].map(([v,t]) => { const o = el('option', t); o.value = v; return o; })); s.value = cur; }
+options('#status','all statuses',['active','needs_human','awaiting_write','resolved','closed','opted_out']);
+options('#reason','all reasons',REASONS); options('#lang','all languages',['en','hinglish','hi','ta']);
+REASONS.forEach(r => { const o = el('option', nice(r)); o.value = r; $('#dreason').append(o); });
+async function refresh(){
+  const m = await api('metrics');
+  const cards = [['Contacted', m.contacted], ['Resolved', m.resolved], ['Rescued', m.rescued], ['Rescued %', m.rescued_pct + '%'],
+    ['Needs human', m.needs_human], ['Median to resolve', m.median_minutes_to_resolve == null ? '–' : m.median_minutes_to_resolve + ' min'],
+    ['Cost per rescued', m.cost_per_rescued_inr == null ? '–' : '₹' + m.cost_per_rescued_inr], ['Writes retrying', m.pending_writes]];
+  $('#kpis').replaceChildren(...cards.map(([k,v]) => { const d = el('div', null, 'kpi'); d.append(el('b', v), el('span', k)); return d; }));
+  const query = new URLSearchParams(['status','reason','brand','lang','q'].map(k => [k, $('#'+k).value]));
+  const d = await api('conversations?' + query);
+  options('#brand','all brands', []); const b = $('#brand'), cur = b.dataset.v || '';
+  d.brands.forEach(n => { const o = el('option', n); o.value = n; b.append(o); }); b.value = cur;
+  $('#rows').replaceChildren(...d.conversations.map(c => {
+    const tr = el('tr', null, c.id === selected ? 'sel' : '');
+    const st = el('td'); st.append(el('span', nice(c.status) + (c.takeover ? ' · human' : ''), 'tag ' + c.status));
+    tr.append(el('td', c.awb), el('td', c.customer_name), el('td', c.brand), el('td', nice(c.reason)), st, el('td', nice(c.outcome)));
+    tr.onclick = () => { selected = c.id; lastDetail = ''; refresh(); }; return tr; }));
+  if(selected) await detail();
+}
+async function detail(){
+  const c = await api('conversations/' + selected), snapshot = JSON.stringify(c);
+  if(snapshot === lastDetail) return;
+  const draft = $('#reply')?.value || ''; lastDetail = snapshot;
+  const box = $('#detail');
+  box.replaceChildren(el('b', `${c.awb} · ${c.customer_name} ${c.phone_masked} · ${c.city} · ${c.lang}`));
+  const bar = el('div', null, 'filters');
+  const take = el('button', c.takeover ? 'Hand back to bot' : 'Take over', c.takeover ? '' : 'primary');
+  take.onclick = () => act(`conversations/${c.id}/${c.takeover ? 'release' : 'takeover'}`, {});
+  const open = el('button', 'Open customer chat'); open.onclick = () => window.open(`/chat#c=${c.id}&t=${c.token}`, '_blank');
+  bar.append(take, open); box.append(bar);
+  c.messages.forEach(m => box.append(el('div', (m.sender === 'customer' ? '' : m.sender + ': ') + m.text, 'm ' + m.sender)));
+  if(c.takeover){ const f = el('form', null, 'filters'), i = el('input'); i.id = 'reply'; i.placeholder = 'Reply as the desk'; i.value = draft; i.style.flex = 1;
+    f.append(i, el('button', 'Send', 'primary')); f.onsubmit = e => { e.preventDefault(); if(i.value.trim()) act(`conversations/${c.id}/send`, {text: i.value}).then(() => i.value = ''); }; box.append(f); }
+  if(c.writes.length){ box.append(el('h3', 'TMS writes'));
+    c.writes.forEach(w => box.append(el('div', `${w.action}: ${w.status} (attempts ${w.attempts}) ${JSON.stringify(w.payload)}`, 'tl'))); }
+  box.append(el('h3', 'Timeline'));
+  c.timeline.forEach(t => box.append(el('div', `${t.ts.slice(5,16).replace('T',' ')}  ${nice(t.type)}  ${t.detail || ''}`, 'tl')));
+}
+async function act(path, body){ try{ await api(path, body); lastDetail = ''; await refresh(); }catch(e){ alert(e.message); } }
+$('#demo').onclick = async () => { try{ const r = await api('demo', {reason_code: $('#dreason').value, language: $('#dlang').value || null});
+  selected = r.conversation_id; lastDetail = ''; await refresh(); }catch(e){ alert(e.message); } };
+$('#poll').onclick = () => act('poll', {});
+['status','reason','lang','q'].forEach(k => $('#'+k).oninput = () => refresh());
+$('#brand').onchange = e => { e.target.dataset.v = e.target.value; refresh(); };
+refresh().catch(()=>{}); setInterval(() => refresh().catch(()=>{}), 4000);
+</script></body></html>

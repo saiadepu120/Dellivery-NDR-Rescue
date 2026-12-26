@@ -1,0 +1,5 @@
+{
+  "default": {"tone": "friendly", "actions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta"]},
+  "Lenskart Lite": {"tone": "formal"},
+  "Sugar Cosmetics": {"tone": "friendly", "languages": ["en", "hinglish", "hi"]}
+}
