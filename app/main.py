@@ -188,7 +188,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
         return conv
 
     @app.get("/api/console/conversations", dependencies=[Depends(ops)])
-    async def console_list(status: str = "", reason: str = "", brand: str = "", lang: str = "", q: str = ""):
+    async def console_list(status: str = "", reason: str = "", brand: str = "", lang: str = "", q: str = "",
+                           page: int = Query(1, ge=1), per_page: int = Query(20, ge=1, le=100)):
         where, args = ["1=1"], []
         for column, value in (("status", status), ("reason", reason), ("brand", brand), ("lang", lang)):
             if value:
@@ -197,10 +198,17 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
         if q:
             where.append("(awb LIKE ? OR customer_name LIKE ?)")
             args += [f"%{q}%"] * 2
+        where_sql = " AND ".join(where)
+        total = db.one(f"SELECT COUNT(*) AS n FROM conversations WHERE {where_sql}", *args)["n"]
+        pages = max(1, (total + per_page - 1) // per_page)
+        page = min(page, pages)
+        offset = (page - 1) * per_page
         rows = db.all("SELECT id,awb,brand,reason,lang,city,customer_name,status,outcome,takeover,created_at "
-                      f"FROM conversations WHERE {' AND '.join(where)} ORDER BY (status='needs_human') DESC, created_at DESC LIMIT 200", *args)
+                      f"FROM conversations WHERE {where_sql} ORDER BY (status='needs_human') DESC, created_at DESC "
+                      "LIMIT ? OFFSET ?", *args, per_page, offset)
         brands = [r["brand"] for r in db.all("SELECT DISTINCT brand FROM conversations ORDER BY brand")]
-        return {"conversations": rows, "brands": brands}
+        return {"conversations": rows, "brands": brands, "total": total, "page": page,
+                "per_page": per_page, "pages": pages}
 
     @app.get("/api/console/metrics", dependencies=[Depends(ops)])
     async def console_metrics():
