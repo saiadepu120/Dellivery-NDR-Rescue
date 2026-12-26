@@ -59,6 +59,7 @@ class TMSClient:
         self.max_attempts, self.backoff = max_attempts, backoff
         self._limits = (limit, background_limit)
         self._limiters: dict[str, RateLimiter] = {}
+        self._ndr_page_cache: dict[tuple[str, int], tuple[float, list[dict], int | None]] = {}
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -67,15 +68,20 @@ class TMSClient:
         return self._limiters.setdefault(key, RateLimiter(*self._limits))
 
     async def request(self, method: str, path: str, key: str, *, json=None, params=None,
-                      idem_key: str | None = None, background: bool = False) -> dict:
+                      idem_key: str | None = None, background: bool = False,
+                      max_attempts: int | None = None, timeout: float | None = None,
+                      retry_backoff: float | None = None) -> dict:
         headers = {"Authorization": f"Bearer {key}"}
         if idem_key:
             headers["Idempotency-Key"] = idem_key  # same key on every retry of this write
         attempt, throttled, last = 0, 0, ""
-        while attempt < self.max_attempts:
+        attempts = self.max_attempts if max_attempts is None else max_attempts
+        backoff = self.backoff if retry_backoff is None else retry_backoff
+        while attempt < attempts:
             await self.limiter(key).acquire(background)
             try:
-                res = await self.http.request(method, path, headers=headers, json=json, params=params)
+                res = await self.http.request(method, path, headers=headers, json=json, params=params,
+                                              timeout=timeout)
             except httpx.HTTPError as exc:
                 last = type(exc).__name__
             else:
@@ -96,9 +102,9 @@ class TMSClient:
                     raise TMSRejected(res.status_code, res.text[:300])
                 last = f"HTTP {res.status_code}"
             attempt += 1
-            log.warning("TMS %s failed (%s), attempt %d/%d", method, last, attempt, self.max_attempts)
-            if attempt < self.max_attempts:
-                await asyncio.sleep(min(self.backoff * 2 ** (attempt - 1), 8) * (1 + random.random() / 4))
+            log.warning("TMS %s failed (%s), attempt %d/%d", method, last, attempt, attempts)
+            if attempt < attempts:
+                await asyncio.sleep(min(backoff * 2 ** (attempt - 1), 8) * (1 + random.random() / 4))
         raise TMSUnavailable(last)
 
     # ---- reads ----
@@ -122,9 +128,17 @@ class TMSClient:
                 return
 
     async def ndr_page(self, key: str, page: int = 1, *, background: bool = False) -> tuple[list[dict], int | None]:
+        cache_key = (tenant_of(key), page)
+        cached = self._ndr_page_cache.get(cache_key)
+        now = time.monotonic()
+        if cached and cached[0] > now:
+            return cached[1], cached[2]
         body = await self.request("GET", "/v1/ndr", key, background=background,
-                                  params={"status": "open", "page": page, "per_page": 50})
-        return self._items(body), (body.get("next_page") if isinstance(body, dict) else None)
+                                  params={"status": "open", "page": page, "per_page": 50},
+                                  max_attempts=2, timeout=4.0, retry_backoff=0.2)
+        result = self._items(body), (body.get("next_page") if isinstance(body, dict) else None)
+        self._ndr_page_cache[cache_key] = (now + 5.0, result[0], result[1])
+        return result
 
     async def ndr_by_awb(self, key: str, awb: str) -> dict | None:
         body = await self.request("GET", "/v1/ndr", key, params={"awb": awb})

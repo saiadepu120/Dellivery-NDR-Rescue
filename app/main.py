@@ -63,8 +63,16 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
         if not default_key:
             return 0, None
         tenant = tenant_of(default_key)
-        known = {r["ndr_id"] for r in db.all("SELECT ndr_id FROM conversations WHERE tenant=?", tenant)}
         rows, next_page = await tms.ndr_page(default_key, page)
+        ndr_ids = [n.get("ndr_id") or n.get("id") for n in rows]
+        ndr_ids = [ndr_id for ndr_id in ndr_ids if ndr_id]
+        if ndr_ids:
+            marks = ",".join("?" for _ in ndr_ids)
+            known = {r["ndr_id"] for r in db.all(
+                f"SELECT ndr_id FROM conversations WHERE tenant=? AND ndr_id IN ({marks})",
+                tenant, *ndr_ids)}
+        else:
+            known = set()
         fresh = [n for n in rows if (n.get("ndr_id") or n.get("id")) not in known]
         fresh.sort(key=lambda n: n.get("attempted_at") or "", reverse=True)  # newest first: 30-minute target
         for ndr in fresh[:limit]:
