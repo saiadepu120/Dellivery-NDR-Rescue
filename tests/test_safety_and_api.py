@@ -62,10 +62,8 @@ def test_eval_hooks_console_and_chat(tmp_path, monkeypatch):
         c.post(f"/api/console/conversations/{cid}/takeover", headers=h)
         assert c.post(f"/api/console/conversations/{cid}/send", headers=h, json={"text": "Hi"}).status_code == 200
         assert c.get("/console").status_code == 200 and c.get("/chat").status_code == 200
-        preview = c.get("/review")
-        assert preview.status_code == 200 and "fictional sample data" in preview.text
         root = c.get("/", follow_redirects=False)
-        assert root.status_code == 307 and root.headers["location"] == "/review"
+        assert root.status_code == 307 and root.headers["location"] == "/console"
 
 
 def test_eval_hooks_are_off_by_default(tmp_path, monkeypatch):

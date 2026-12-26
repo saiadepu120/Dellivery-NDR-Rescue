@@ -111,17 +111,11 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
     # ---------- pages ----------
     @app.get("/")
     async def home():
-        return RedirectResponse("/review")
+        return RedirectResponse("/console")
 
     @app.get("/console")
     async def console_page():
         return FileResponse(ROOT / "web" / "console.html")
-
-    @app.get("/review")
-    async def review_page():
-        # Public, read-only UI preview backed only by fictional sample data.
-        # The operational console stays behind CONSOLE_TOKEN.
-        return FileResponse(ROOT / "web" / "review.html")
 
     @app.get("/chat")
     async def chat_page():

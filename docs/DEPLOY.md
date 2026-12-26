@@ -28,8 +28,8 @@ POLLER_ENABLED=0
 DB_PATH=/tmp/ndr.db
 ```
 
-`LLM_PROVIDER` and `LLM_API_KEY` are optional. Deploy with `vercel --prod`, then check `/health` and `/review`.
-`/review` is a public read-only preview using fictional data. `/console` remains token protected.
+`LLM_PROVIDER` and `LLM_API_KEY` are optional. Deploy with `vercel --prod`, then check `/health`.
+The ops console at `/console` requires the private `CONSOLE_TOKEN`.
 
 This is suitable for an evaluation URL, not durable live operations: `/tmp/ndr.db` is ephemeral and Vercel
 instances do not share SQLite state. Use a persistent shared database and a durable worker before handling real

@@ -8,8 +8,7 @@ switch, or return outcome, writes it back to the TMS, and gives the NDR desk a l
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python run.py                      # public preview: http://localhost:8000/review
-                                   # staff console: http://localhost:8000/console
+python run.py                      # open http://localhost:8000/console
 ```
 
 ## Check it
@@ -39,12 +38,10 @@ python -m eval.run_eval --chaos            # same, with TMS failures and lost re
 | Bonus | pincode serviceability check; replies in Hindi and Tamil script. No voice call. |
 | Test hooks | `POST /api/eval/conversations[...]`, set `EVAL_HOOKS=1` |
 
-## Public review and console access
+## Console access
 
-Open `/review` on the deployed URL for a public, read-only preview with fictional sample shipments. It uses no
-customer data and needs no console token. The operational `/console` remains protected by `CONSOLE_TOKEN`; keep
-that value in the host's environment settings, never in GitHub. The evaluation hooks are separate and are
-enabled with `EVAL_HOOKS=1` on the deployment.
+The ops console is at `/console`. In real mode it requires `CONSOLE_TOKEN`, stored in the host's environment
+settings and never in GitHub. The evaluation hooks are separate and require only `EVAL_HOOKS=1` on deployment.
 
 ## Status
 The local test suite passes 23 tests; the 300-case eval and chaos eval each score 300/300. The real TMS
