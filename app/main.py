@@ -64,7 +64,10 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None,
             return 0
         tenant = tenant_of(default_key)
         known = {r["ndr_id"] for r in db.all("SELECT ndr_id FROM conversations WHERE tenant=?", tenant)}
-        fresh = [n async for n in tms.iter_open_ndrs(default_key) if (n.get("ndr_id") or n.get("id")) not in known]
+        # Vercel request functions have a bounded lifetime. Read one TMS page
+        # per poll instead of sweeping all 2,000+ NDRs in one invocation.
+        fresh = [n async for n in tms.iter_open_ndrs(default_key, max_pages=1)
+                 if (n.get("ndr_id") or n.get("id")) not in known]
         fresh.sort(key=lambda n: n.get("attempted_at") or "", reverse=True)  # newest first: 30-minute target
         for ndr in fresh[:settings.autostart_per_cycle]:
             await agent.start(ndr, default_key)
