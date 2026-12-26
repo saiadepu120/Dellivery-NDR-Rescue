@@ -1,51 +1,55 @@
 # Dellivery NDR Rescue
 
-A WhatsApp-style web chat agent for failed deliveries. It collects a new slot, corrected address, prepaid
-switch, or return outcome, writes it back to the TMS, and gives the NDR desk a live console.
+**Submission summary** · Forward Deployed Engineer pilot
 
-## Quick start (offline demo, no keys)
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python run.py                      # open http://localhost:8000/console
-```
-
-## Check it
-```bash
-python -m pytest -q                        # 23 tests
-python -m eval.run_eval                    # 300 sample conversations
-python -m eval.run_eval --chaos            # same, with TMS failures and lost responses
-```
-
-## Measured results (rules only, against the built-in fake TMS)
-| Set | Score | How to read it |
-|---|---|---|
-| 300 samples | 300/300 | Rules were written with these in view. Not a measure of new phrasing. |
-| 300 samples with failure injection | 300/300 | Retries and idempotency hold up. |
-
-## Requirements map
-| Req | Where |
+| | |
 |---|---|
-| M1 discovery | `docs/discovery.md` |
-| M2 TMS client: retries, backoff, rate limit, pagination, idempotency | `app/tms.py`, `app/writeback.py`, `tests/test_tms.py` |
-| M3 conversation agent | `app/agent.py`, `app/nlu.py`, `app/llm.py`, `app/replies.py` |
-| M4 write-back and timeline | `app/writeback.py`, `timeline` table, console |
-| M5 ops console | `web/console.html`, `app/main.py`, `app/metrics.py` |
-| M6 safety | `app/pii.py`, fixed templates, `Agent.send` opt-out gate |
-| G1 eval harness and cost | `eval/`, `app/metrics.py` |
-| G2 per-brand config | `config/brands.json` |
-| Bonus | pincode serviceability check; replies in Hindi and Tamil script. No voice call. |
-| Test hooks | `POST /api/eval/conversations[...]`, set `EVAL_HOOKS=1` |
+| Public repository | [saiadepu120/Dellivery-NDR-Rescue](https://github.com/saiadepu120/Dellivery-NDR-Rescue) |
+| Live application | Pending Vercel deployment |
+| Customer channel | WhatsApp-style web chat prototype |
+| TMS | Dellivery sandbox API |
 
-## Console access
+## What it does
 
-The ops console is at `/console`. In real mode it requires `CONSOLE_TOKEN`, stored in the host's environment
-settings and never in GitHub. The evaluation hooks are separate and require only `EVAL_HOOKS=1` on deployment.
+The service reads failed-delivery (NDR) events from the TMS, starts a customer conversation, and gathers a confirmed action: a re-attempt slot, corrected address, prepaid switch, or RTO confirmation. It writes the outcome to the TMS and records a per-shipment timeline. The ops console provides a live work list, filters, conversation details, human takeover, and rescue metrics.
 
-## Status
-The local test suite passes 23 tests; the 300-case eval and chaos eval each score 300/300. The real TMS
-integration was smoke-checked end to end before the standalone smoke script was removed from this submission.
+The conversation flow supports English, Hinglish, Hindi, and Tamil. It validates serviceable pincodes, sends one reminder, closes politely on refusal or abuse, and honors `STOP`. Replies use fixed templates; an optional LLM classifies masked text. The agent does not promise refunds or discounts.
 
-More: [architecture](docs/architecture.md), [deploy](docs/DEPLOY.md),
-[walkthrough prep](docs/walkthrough.md).
+## Requirements coverage
+
+| Requirement | Implementation |
+|---|---|
+| M1 Discovery | [docs/discovery.md](docs/discovery.md): users, current process, targets, scope, assumptions, and risks |
+| M2 TMS integration | Retries/backoff, 28-per-minute client limit, pagination, and idempotent writes in `app/tms.py` and `app/writeback.py` |
+| M3 Conversation agent | Reason-based state machine, multilingual replies, structured outcomes, confirmation, reminder, and refusal/abuse handling |
+| M4 Write-back and timeline | TMS actions plus per-shipment event history |
+| M5 Ops console | `/console`: filters, conversation view, takeover, and contacted/resolved/rescued/time metrics |
+| M6 Safety | PII masking, fixed safe replies, and opt-out handling |
+| G1 Evaluation | 300-conversation evaluator and cost-per-rescue metric |
+| G2 Brand configuration | Tone, allowed actions, and languages in `config/brands.json` |
+| Bonus | Pincode serviceability and Hindi/Tamil scripts; voice calling is not implemented |
+
+Automated evaluation hooks are available at the exact `/api/eval/conversations` and `/api/eval/conversations/{id}/messages` routes when `EVAL_HOOKS=1` is enabled on the deployment. They use the `tms_api_key` supplied in the start request; no console credential is needed by the evaluator.
+
+## Verification
+
+- `python -m pytest -q` — 23 passed.
+- `python -m eval.run_eval` — 300/300 sample cases.
+- `python -m eval.run_eval --chaos` — 300/300 with injected TMS failures and lost write responses.
+
+These conversation results are against the supplied 300-case set, and the rules were developed with that set available. They demonstrate the implemented test behavior, not accuracy on unseen customer messages. The TMS integration was smoke-checked against the sandbox.
+
+## Run locally
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python run.py
+```
+
+Open `http://localhost:8000/console`. For Vercel setup and test-hook commands, see [docs/DEPLOY.md](docs/DEPLOY.md). Design choices and pilot walkthrough notes are in [docs/architecture.md](docs/architecture.md) and [docs/walkthrough.md](docs/walkthrough.md).
+
+## Deployment note
+
+The live URL is pending deployment and must be added here after Vercel is live. The Vercel SQLite path in the deployment guide is ephemeral, so this setup is suitable for evaluation but not durable production operations. Real WhatsApp delivery, persistent shared storage, and a durable worker are rollout prerequisites.
