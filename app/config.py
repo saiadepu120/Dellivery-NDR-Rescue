@@ -1,4 +1,3 @@
-"""All settings come from environment variables (see .env.example)."""
 import os
 from pathlib import Path
 
